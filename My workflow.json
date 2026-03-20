@@ -1,0 +1,232 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cv-pipeline",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -272,
+        -80
+      ],
+      "id": "26fe269a-cc30-421f-8fdf-0004e9c5cf58",
+      "name": "Webhook",
+      "webhookId": "db1b3d78-c89f-4689-87ce-0143e8d3303c"
+    },
+    {
+      "parameters": {
+        "jsCode": "const cv = $input.first().json.body;\n\nconst nom = (cv.nom || \"\").trim();\nconst email = (cv.email || \"\").trim();\nconst poste = (cv.poste_vise || \"\").trim();\nconst texte = (cv.cv_texte || \"\").trim();\n\nconst texte_propre = texte\n  .toLowerCase()\n  .replace(/\\n/g, \" \")\n  .replace(/\\t/g, \" \");\n\nreturn [{\n  json: {\n    nom,\n    email,\n    poste_vise: poste,\n    cv_texte_propre: texte_propre\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -64,
+        -80
+      ],
+      "id": "aa9c05da-8844-4030-86e3-406a025c13db",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "groqApi",
+        "sendHeaders": true,
+        "specifyHeaders": "json",
+        "jsonHeaders": "{\n  \"Content-Type\": \"application/json\"\n}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"llama-3.1-8b-instant\",\n  \"messages\": [\n    {\n      \"role\": \"user\",\n      \"content\": \"Analyse ce CV et réponds UNIQUEMENT en JSON avec ces champs: competences (liste), annees_experience (nombre), niveau (junior/mid/senior), fit_score (0-100 pour un poste Data Engineer). CV: {{ $json.cv_texte_propre }}\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        144,
+        -80
+      ],
+      "id": "bc840aad-333e-43f4-9f6d-b786dee0b245",
+      "name": "HTTP Request",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "pPnX0DwWoWEJqpus",
+          "name": "Bearer Auth account"
+        },
+        "groqApi": {
+          "id": "2c1FzjkjdBHcjRun",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "tableId": "candidats",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "nom",
+              "fieldValue": "={{ $('Code in JavaScript').item.json.nom }}"
+            },
+            {
+              "fieldId": "poste_vise",
+              "fieldValue": "={{ $('Code in JavaScript').item.json.poste_vise }}"
+            },
+            {
+              "fieldId": "competences",
+              "fieldValue": "={{ $json.choices[0].message.content }}"
+            },
+            {
+              "fieldId": "fit_score",
+              "fieldValue": "={{ parseInt($json.choices[0].message.content.match(/\"fit_score\"\\s*:\\s*(\\d+)/)[1]) }}"
+            },
+            {
+              "fieldId": "email",
+              "fieldValue": "={{ $('Code in JavaScript').item.json.email }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        352,
+        -80
+      ],
+      "id": "d0c94a08-3e6d-4b02-a8e7-edd3417d06bd",
+      "name": "Create a row",
+      "credentials": {
+        "supabaseApi": {
+          "id": "iMMRvG9BSunKEHkb",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "path": "get-results",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        96,
+        128
+      ],
+      "id": "b242fcdf-5ff5-41f6-9b0c-01dda041c1ec",
+      "name": "Webhook1",
+      "webhookId": "15dac1ed-1a09-4159-a384-4335e3cdebed"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "candidats",
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        256,
+        128
+      ],
+      "id": "d908926a-d2e8-4b4a-a188-9e530f65c335",
+      "name": "Get many rows",
+      "credentials": {
+        "supabaseApi": {
+          "id": "iMMRvG9BSunKEHkb",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "allIncomingItems",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        448,
+        128
+      ],
+      "id": "48c40469-d29c-4d49-baaa-43dbe979eda0",
+      "name": "Respond to Webhook"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Create a row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook1": {
+      "main": [
+        [
+          {
+            "node": "Get many rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get many rows": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "0c129a18-af24-49db-ac7a-5a5ec7f94c6c",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "910cd0d1278a1a00332ef1b75a38d7e9ca461fa7e263600781bb07845fd9e167"
+  },
+  "id": "j483Ql0pdi7KC2XK",
+  "tags": []
+}
